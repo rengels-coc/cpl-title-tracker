@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>CPL Title Tracker — Checkouts Over Time</title>
+<link rel="preconnect" href="https://cdn.jsdelivr.net" />
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #111827;
+    --panel-2: #1f2937;
+    --text: #e5e7eb;
+    --muted: #9ca3af;
+    --accent: #60a5fa;
+    --border: #374151;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+  header { padding: 10px 24px; border-bottom: 1px solid var(--border); background: var(--panel); }
+  header h1 { margin: 0; font-size: 17px; display: inline-block; }
+  header p { margin: 0; color: var(--muted); font-size: 12px; display: inline-block; margin-left: 12px; }
+  main { max-width: 1200px; margin: 0 auto; padding: 12px 24px 16px; }
+  .controls { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .search-wrap { position: relative; flex: 1; min-width: 280px; }
+  input[type="search"] {
+    width: 100%; padding: 10px 12px; background: var(--panel-2);
+    border: 1px solid var(--border); border-radius: 6px; color: var(--text); font-size: 14px;
+  }
+  input[type="search"]:focus { outline: none; border-color: var(--accent); }
+  .suggestions {
+    position: absolute; top: 100%; left: 0; right: 0; z-index: 20;
+    background: var(--panel-2); border: 1px solid var(--border); border-top: none;
+    max-height: 340px; overflow-y: auto; border-radius: 0 0 6px 6px; display: none;
+  }
+  .suggestions.open { display: block; }
+  .suggestion { padding: 8px 12px; cursor: pointer; border-bottom: 1px solid var(--border); }
+  .suggestion:last-child { border-bottom: none; }
+  .suggestion:hover, .suggestion.active { background: #2b3647; }
+  .suggestion .meta { font-size: 12px; color: var(--muted); }
+  .sugg-footer { padding: 8px 12px; color: var(--muted); font-size: 12px; font-style: italic; border-top: 1px solid var(--border); }
+  .badge { display: inline-block; font-size: 10px; padding: 1px 6px; border-radius: 999px; margin-right: 4px; vertical-align: 1px; font-weight: 600; letter-spacing: .02em; }
+  .badge-cache { background: #1e3a5f; color: #93c5fd; }
+  .badge-remote { background: #3f2a5a; color: #c4b5fd; }
+  .badge-group { background: #3a2e14; color: #fcd34d; }
+  .suggestion-group { background: #1a2436; border-bottom: 2px solid var(--accent) !important; }
+  .suggestion-group:hover, .suggestion-group.active { background: #24324a; }
+  .suggestion-group .meta { color: #93c5fd; }
+  .chip-group { border-color: #fcd34d55; background: #2a2414; }
+  .chip .edit-btn { font-size: 11px; padding: 0 4px; }
+  .refine-panel {
+    margin-top: 10px; background: var(--panel-2); border: 1px solid var(--accent);
+    border-radius: 8px; padding: 10px 12px; max-height: 340px; overflow-y: auto;
+  }
+  .refine-panel .header {
+    display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;
+    position: sticky; top: -10px; background: var(--panel-2); padding: 6px 0; z-index: 2;
+    border-bottom: 1px solid var(--border);
+  }
+  .refine-panel .header h3 { margin: 0; font-size: 13px; font-weight: 600; }
+  .refine-panel .header .actions { display: flex; gap: 6px; }
+  .refine-panel .actions button { padding: 4px 10px; font-size: 12px; }
+  .refine-list { display: flex; flex-direction: column; gap: 2px; }
+  .refine-item {
+    display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 4px;
+    font-size: 13px; cursor: pointer;
+  }
+  .refine-item:hover { background: #2b3647; }
+  .refine-item input { margin: 0; cursor: pointer; }
+  .refine-item .title { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .refine-item .count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+  .refine-item.excluded .title { color: var(--muted); text-decoration: line-through; }
+  .spinner { display: inline-block; width: 10px; height: 10px; border: 2px solid #4b5563; border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; vertical-align: -1px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  button {
+    background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+    border-radius: 6px; padding: 8px 14px; cursor: pointer; font-size: 13px;
+  }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+  .chips:empty { margin-top: 0; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 999px;
+    padding: 4px 10px 4px 12px; font-size: 13px;
+  }
+  .chip .swatch { width: 10px; height: 10px; border-radius: 50%; }
+  .chip button { background: transparent; border: none; color: var(--muted); padding: 0 4px; font-size: 16px; line-height: 1; }
+  .chip button:hover { color: #fca5a5; }
+  .chart-wrap { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+  .chart-canvas { position: relative; height: clamp(240px, calc(100vh - 280px), 520px); }
+  .toolbar { display: flex; gap: 8px; align-items: center; justify-content: space-between; margin-bottom: 6px; flex-wrap: wrap; }
+  .toolbar label { color: var(--muted); font-size: 13px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  #chart { width: 100% !important; height: 100% !important; }
+  .status { color: var(--muted); font-size: 12px; padding: 4px 2px; }
+  .footer { color: var(--muted); font-size: 11px; text-align: center; margin-top: 10px; }
+  .footer a { color: var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>📚 CPL Title Tracker</h1>
+  <p>Explore how individual library titles rise and fall in popularity over time. Top titles load instantly; the full catalog (266K+ titles) is queried live from the Cambridge Open Data portal.</p>
+</header>
+<main>
+  <div id="status" class="status">Loading dataset…</div>
+
+  <div class="controls" hidden id="controls">
+    <div class="row">
+      <div class="search-wrap">
+        <input id="search" type="search" placeholder="Search any title (top-5K titles appear instantly; others load from data.cambridgema.gov)…" autocomplete="off" />
+        <div id="suggestions" class="suggestions" role="listbox"></div>
+      </div>
+      <button id="random-btn" title="Show 3 random top-40 titles">🎲 Random top 40</button>
+      <button id="clear-btn">Clear</button>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div id="refine-panel" class="refine-panel" hidden></div>
+  </div>
+
+  <div class="chart-wrap" hidden id="chart-wrap">
+    <div class="toolbar">
+      <div id="chart-title" style="font-weight:600"></div>
+      <div class="row">
+        <label><input type="checkbox" id="smooth-toggle" checked /> 3-month rolling avg</label>
+        <label><input type="checkbox" id="logscale-toggle" /> Log scale</label>
+      </div>
+    </div>
+    <div class="chart-canvas"><canvas id="chart"></canvas></div>
+  </div>
+
+  <div class="footer">
+    Data: mock CPL dataset derived from Seattle Public Library checkouts (2020–present).
+    Aggregated monthly across formats. &nbsp;·&nbsp; Built as a static GitHub Pages demo.
+  </div>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>
